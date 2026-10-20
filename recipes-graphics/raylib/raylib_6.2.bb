@@ -10,14 +10,13 @@ SRC_URI = "\
     file://0003-DRM-poll-all-mouse-classified-evdev-devices.patch \
     file://0004-DRM-detect-input-devices-plugged-in-after-startup.patch \
     file://0005-DRM-do-not-sum-relative-movement-across-multiple-mo.patch \
-    file://0006-software-fix-scissor-Y-double-flip-causing-scissore.patch \
     file://0007-DRM-keep-keys-pressed-and-released-within-one-frame.patch \
     file://0008-DRM-do-not-take-touchpads-for-touchscreens.patch \
     file://0009-DRM-software-rendering-keep-the-kernel-s-mode-flip-p.patch \
     file://0010-DRM-keep-mouse-buttons-pressed-and-released-within-one-poll.patch \
     file://0011-DRM-forget-input-devices-that-are-gone.patch \
 "
-SRCREV = "dbc56a87da87d973a9c5baa4e7438a9d20121d28"
+SRCREV = "02566453880e06bec97f5b8160fa6fe1e98397ca"
 
 inherit cmake
 

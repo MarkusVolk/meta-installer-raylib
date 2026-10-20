@@ -38,10 +38,10 @@ without crashing against the resulting library.
 Upstream-Status: Pending
 
 diff --git a/src/platforms/rcore_drm.c b/src/platforms/rcore_drm.c
-index fd3c31e1..93edd6d5 100644
+index 5915a371..9eb4297b 100644
 --- a/src/platforms/rcore_drm.c
 +++ b/src/platforms/rcore_drm.c
-@@ -158,6 +158,20 @@ typedef struct {
+@@ -165,6 +165,20 @@ typedef struct {
      #define MAX_MOUSE_FDS 8
      int mouseFds[MAX_MOUSE_FDS];
      int mouseFdCount;
@@ -62,7 +62,7 @@ index fd3c31e1..93edd6d5 100644
      int touchSlot;                      // Hold the touch slot number of the currently being sent multitouch block
      bool touchActive[MAX_TOUCH_POINTS]; // Track which touch points are currently active
      Vector2 touchPosition[MAX_TOUCH_POINTS]; // Track touch positions for each slot
-@@ -321,6 +335,7 @@ static void ProcessKeyboard(void);              // Process keyboard events
+@@ -328,6 +342,7 @@ static void ProcessKeyboard(void);              // Process keyboard events
  
  // Input management functions
  static void InitEvdevInput(void);               // Initialize evdev inputs
@@ -70,8 +70,8 @@ index fd3c31e1..93edd6d5 100644
  static void ConfigureEvdevDevice(char *device); // Identifies a input device and configures it for use if appropriate
  static void PollKeyboardEvents(void);           // Process evdev keyboard events
  static void PollGamepadEvents(void);            // Process evdev gamepad events
-@@ -1133,6 +1148,22 @@ void PollInputEvents(void)
-     CORE.Input.Gamepad.lastButtonPressed = 0;       // GAMEPAD_BUTTON_UNKNOWN
+@@ -1152,6 +1167,22 @@ void PollInputEvents(void)
+     CORE.Input.Gamepad.lastButtonPressed = 0; // GAMEPAD_BUTTON_UNKNOWN
      //CORE.Input.Gamepad.axisCount = 0;
  
 +    // PATCH: periodically check for input devices plugged in after
@@ -93,7 +93,7 @@ index fd3c31e1..93edd6d5 100644
      // Register previous keys states
      for (int i = 0; i < MAX_KEYBOARD_KEYS; i++)
      {
-@@ -1976,6 +2007,7 @@ static void InitEvdevInput(void)
+@@ -2001,6 +2032,7 @@ static void InitEvdevInput(void)
      platform.mouseFd = -1;
      platform.mouseFdCount = 0;
      for (int i = 0; i < MAX_MOUSE_FDS; i++) platform.mouseFds[i] = -1;
@@ -101,7 +101,7 @@ index fd3c31e1..93edd6d5 100644
  
      // Reset variables
      for (int i = 0; i < MAX_TOUCH_POINTS; i++)
-@@ -2018,6 +2050,52 @@ static void InitEvdevInput(void)
+@@ -2044,6 +2076,52 @@ static void InitEvdevInput(void)
      else TRACELOG(LOG_WARNING, "INPUT: Failed to open linux event directory: %s", DEFAULT_EVDEV_PATH);
  }
  
@@ -154,7 +154,7 @@ index fd3c31e1..93edd6d5 100644
  // Identifies a input device and configures it for use if appropriate
  static void ConfigureEvdevDevice(char *device)
  {
-@@ -2185,8 +2263,6 @@ static void ConfigureEvdevDevice(char *device)
+@@ -2211,8 +2289,6 @@ static void ConfigureEvdevDevice(char *device)
              platform.absRange.y = absinfo[ABS_Y].info.minimum;
              platform.absRange.height = absinfo[ABS_Y].info.maximum - absinfo[ABS_Y].info.minimum;
          }
@@ -163,7 +163,7 @@ index fd3c31e1..93edd6d5 100644
      }
      else if (isMouse)
      {
-@@ -2214,6 +2290,7 @@ static void ConfigureEvdevDevice(char *device)
+@@ -2240,6 +2316,7 @@ static void ConfigureEvdevDevice(char *device)
          {
              platform.mouseFds[platform.mouseFdCount] = fd;
              platform.mouseFdCount++;
@@ -171,7 +171,7 @@ index fd3c31e1..93edd6d5 100644
  
              if (absAxisCount > 0)
              {
-@@ -2223,8 +2300,6 @@ static void ConfigureEvdevDevice(char *device)
+@@ -2249,8 +2326,6 @@ static void ConfigureEvdevDevice(char *device)
                  platform.absRange.y = absinfo[ABS_Y].info.minimum;
                  platform.absRange.height = absinfo[ABS_Y].info.maximum - absinfo[ABS_Y].info.minimum;
              }
@@ -180,7 +180,7 @@ index fd3c31e1..93edd6d5 100644
          }
          else
          {
-@@ -2283,6 +2358,18 @@ static void ConfigureEvdevDevice(char *device)
+@@ -2309,6 +2384,18 @@ static void ConfigureEvdevDevice(char *device)
          return;
      }
  

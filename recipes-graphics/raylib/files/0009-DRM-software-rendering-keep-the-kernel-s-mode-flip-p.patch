@@ -25,7 +25,7 @@ Upstream-Status: Pending
  1 file changed, 300 insertions(+), 182 deletions(-)
 
 diff --git a/src/platforms/rcore_drm.c b/src/platforms/rcore_drm.c
-index ab58108dd..c2ece8562 100644
+index eccea5a4..7e90e43f 100644
 --- a/src/platforms/rcore_drm.c
 +++ b/src/platforms/rcore_drm.c
 @@ -72,6 +72,9 @@
@@ -38,7 +38,7 @@ index ab58108dd..c2ece8562 100644
  #endif
  
  // NOTE: DRM cache enables triple buffered DRM caching
-@@ -103,6 +106,15 @@
+@@ -107,6 +110,15 @@
  //----------------------------------------------------------------------------------
  // Types and Structures Definition
  //----------------------------------------------------------------------------------
@@ -54,7 +54,7 @@ index ab58108dd..c2ece8562 100644
  typedef struct {
      // Display data
      int fd;                             // File descriptor for /dev/dri/...
-@@ -120,7 +132,10 @@ typedef struct {
+@@ -127,7 +139,10 @@ typedef struct {
      EGLContext context;                 // Graphic context, mode in which drawing can be done
      EGLConfig config;                   // Graphic config
  #else
@@ -66,15 +66,21 @@ index ab58108dd..c2ece8562 100644
  #endif
  
      // Keyboard data
-@@ -342,6 +357,7 @@ static void PollGamepadEvents(void);            // Process evdev gamepad events
+@@ -348,12 +363,10 @@ static void PollKeyboardEvents(void);           // Process evdev keyboard events
+ static void PollGamepadEvents(void);            // Process evdev gamepad events
  static void PollMouseEvents(void);              // Process evdev mouse events
  
+-// Not used by software rendering.
+-#if !defined(GRAPHICS_API_OPENGL_SOFTWARE)
  static int FindMatchingConnectorMode(const drmModeConnector *connector, const drmModeModeInfo *mode);                               // Search matching DRM mode in connector's mode list
 +static int SelectConnectorMode(void);                                                                                               // Select the connector mode for the requested screen size
  static int FindExactConnectorMode(const drmModeConnector *connector, uint width, uint height, uint fps, bool allowInterlaced);      // Search exactly matching DRM connector mode in connector's list
  static int FindNearestConnectorMode(const drmModeConnector *connector, uint width, uint height, uint fps, bool allowInterlaced);    // Search the nearest matching DRM connector mode in connector's list
+-#endif
  
-@@ -868,6 +884,161 @@ void SwapScreenBuffer()
+ static void SetupFramebuffer(int width, int height); // Setup main framebuffer (required by InitPlatform())
+ 
+@@ -889,6 +902,161 @@ void SwapScreenBuffer()
  
  #else // !SUPPORT_DRM_CACHE
  
@@ -236,7 +242,7 @@ index ab58108dd..c2ece8562 100644
  // Swap back buffer with front buffer (screen drawing)
  void SwapScreenBuffer(void)
  {
-@@ -900,170 +1071,70 @@ void SwapScreenBuffer(void)
+@@ -921,170 +1089,70 @@ void SwapScreenBuffer(void)
      platform.prevBO = bo;
  #else
      // Software rendering buffer swap
@@ -343,13 +349,13 @@ index ab58108dd..c2ece8562 100644
 -        if (platform.connector->encoder_id) encoder = drmModeGetEncoder(platform.fd, platform.connector->encoder_id);
 -
 -        if (encoder && encoder->crtc_id)
-+        for (int i = 0; i < DRM_SW_BUFFERS; i++)
-         {
+-        {
 -            crtcId = encoder->crtc_id;
 -            platform.crtc = drmModeGetCrtc(platform.fd, crtcId);
 -        }
 -        else
--        {
++        for (int i = 0; i < DRM_SW_BUFFERS; i++)
+         {
 -            // Find a free CRTC
 -            for (int i = 0; i < res->count_crtcs; i++)
 +            if (CreateDumbBuffer(&platform.dumb[i], width, height) != 0)
@@ -388,7 +394,7 @@ index ab58108dd..c2ece8562 100644
              return;
          }
 -    }
--
+ 
 -    // Set CRTC with better error handling
 -    result = drmModeSetCrtc(platform.fd, crtcId, fb, 0, 0, &platform.connector->connector_id, 1, mode);
 -    if (result != 0)
@@ -396,7 +402,7 @@ index ab58108dd..c2ece8562 100644
 -        TRACELOG(LOG_ERROR, "DISPLAY: drmModeSetCrtc() failed with result: %d (%s)", result, strerror(errno));
 -        TRACELOG(LOG_ERROR, "DISPLAY: CRTC ID: %u, FB ID: %u, Connector ID: %u", crtcId, fb, platform.connector->connector_id);
 -        TRACELOG(LOG_ERROR, "DISPLAY: Mode: %dx%d@%d", mode->hdisplay, mode->vdisplay, mode->vrefresh);
- 
+-
 -        drmModeRmFB(platform.fd, fb);
 -        struct drm_mode_destroy_dumb dreq = { 0 };
 -        dreq.handle = creq.handle;
@@ -438,7 +444,7 @@ index ab58108dd..c2ece8562 100644
  #endif
  }
  #endif // SUPPORT_DRM_CACHE
-@@ -1230,7 +1301,10 @@ int InitPlatform(void)
+@@ -1249,7 +1317,10 @@ int InitPlatform(void)
      platform.gbmSurface = NULL;
      platform.prevBO = NULL;
  #else
@@ -450,7 +456,7 @@ index ab58108dd..c2ece8562 100644
  #endif
  
      // Initialize graphic device: display/window and graphic context
-@@ -1363,41 +1437,7 @@ int InitPlatform(void)
+@@ -1382,41 +1453,7 @@ int InitPlatform(void)
          return -1;
      }
  
@@ -493,7 +499,7 @@ index ab58108dd..c2ece8562 100644
  
      // If nothing found, there is no suitable mode
      if (platform.modeIndex < 0)
-@@ -1421,28 +1461,36 @@ int InitPlatform(void)
+@@ -1440,28 +1477,36 @@ int InitPlatform(void)
      drmModeFreeEncoder(enc);
      enc = NULL;
  #else
@@ -544,7 +550,7 @@ index ab58108dd..c2ece8562 100644
  #endif
  
      // Use the width and height of the surface for render
-@@ -1771,6 +1819,10 @@ void ClosePlatform(void)
+@@ -1796,6 +1841,10 @@ void ClosePlatform(void)
          platform.crtc = NULL;
      }
  
@@ -555,7 +561,15 @@ index ab58108dd..c2ece8562 100644
      if (platform.fd != -1)
      {
          close(platform.fd);
-@@ -2879,6 +2931,72 @@ static int FindMatchingConnectorMode(const drmModeConnector *connector, const dr
+@@ -2883,7 +2932,6 @@ static void PollMouseEvents(void)
+     } // Ende PATCH-Schleife ueber pollFds[] (Touch-fd + alle Maus-fds)
+ }
+ 
+-#if !defined(GRAPHICS_API_OPENGL_SOFTWARE)
+ // Search matching DRM mode in connector's mode list
+ static int FindMatchingConnectorMode(const drmModeConnector *connector, const drmModeModeInfo *mode)
+ {
+@@ -2906,6 +2954,72 @@ static int FindMatchingConnectorMode(const drmModeConnector *connector, const dr
      #undef BINCMP
  }
  
@@ -628,6 +642,11 @@ index ab58108dd..c2ece8562 100644
  // Search exactly matching DRM connector mode in connector's list
  static int FindExactConnectorMode(const drmModeConnector *connector, uint width, uint height, uint fps, bool allowInterlaced)
  {
--- 
-2.55.0
-
+@@ -2972,7 +3086,6 @@ static int FindNearestConnectorMode(const drmModeConnector *connector, uint widt
+ 
+     return nearestIndex;
+ }
+-#endif
+ 
+ // Compute framebuffer size relative to screen size and display size
+ // NOTE: Global variables CORE.Window.render.width/CORE.Window.render.height and CORE.Window.renderOffset.x/CORE.Window.renderOffset.y can be modified

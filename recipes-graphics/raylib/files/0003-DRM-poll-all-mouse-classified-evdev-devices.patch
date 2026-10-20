@@ -37,10 +37,10 @@ resulting library.
 Upstream-Status: Pending
 
 diff --git a/src/platforms/rcore_drm.c b/src/platforms/rcore_drm.c
-index 8a0ac678..fd3c31e1 100644
+index 9c898545..5915a371 100644
 --- a/src/platforms/rcore_drm.c
 +++ b/src/platforms/rcore_drm.c
-@@ -142,9 +142,22 @@ typedef struct {
+@@ -149,9 +149,22 @@ typedef struct {
      // NOTE: currentButtonState[] can't be written directly due to multithreading, app could miss the update
      char currentButtonStateEvdev[MAX_MOUSE_BUTTONS]; // Holds the new mouse state for the next polling event to grab
      bool cursorRelative;                // Relative cursor mode
@@ -64,7 +64,7 @@ index 8a0ac678..fd3c31e1 100644
      int touchSlot;                      // Hold the touch slot number of the currently being sent multitouch block
      bool touchActive[MAX_TOUCH_POINTS]; // Track which touch points are currently active
      Vector2 touchPosition[MAX_TOUCH_POINTS]; // Track touch positions for each slot
-@@ -1763,6 +1776,11 @@ void ClosePlatform(void)
+@@ -1788,6 +1801,11 @@ void ClosePlatform(void)
          close(platform.mouseFd);
          platform.mouseFd = -1;
      }
@@ -76,7 +76,7 @@ index 8a0ac678..fd3c31e1 100644
  
      for (int i = 0; i < platform.gamepadCount; i++)
      {
-@@ -1956,6 +1974,8 @@ static void InitEvdevInput(void)
+@@ -1981,6 +1999,8 @@ static void InitEvdevInput(void)
      platform.keyboardFdCount = 0;
      for (int i = 0; i < MAX_KEYBOARD_FDS; i++) platform.keyboardFds[i] = -1;
      platform.mouseFd = -1;
@@ -85,7 +85,7 @@ index 8a0ac678..fd3c31e1 100644
  
      // Reset variables
      for (int i = 0; i < MAX_TOUCH_POINTS; i++)
-@@ -2130,34 +2150,70 @@ static void ConfigureEvdevDevice(char *device)
+@@ -2156,34 +2176,70 @@ static void ConfigureEvdevDevice(char *device)
      }
  
      const char *deviceKindStr = "unknown";
@@ -180,7 +180,7 @@ index 8a0ac678..fd3c31e1 100644
  
              if (absAxisCount > 0)
              {
-@@ -2168,11 +2224,11 @@ static void ConfigureEvdevDevice(char *device)
+@@ -2194,11 +2250,11 @@ static void ConfigureEvdevDevice(char *device)
                  platform.absRange.height = absinfo[ABS_Y].info.maximum - absinfo[ABS_Y].info.minimum;
              }
  
@@ -194,7 +194,7 @@ index 8a0ac678..fd3c31e1 100644
              close(fd);
              return;
          }
-@@ -2351,8 +2407,26 @@ static void PollGamepadEvents(void)
+@@ -2377,8 +2433,26 @@ static void PollGamepadEvents(void)
  // Poll mouse input events
  static void PollMouseEvents(void)
  {
@@ -223,11 +223,11 @@ index 8a0ac678..fd3c31e1 100644
  
      struct input_event event = { 0 };
      int touchAction = -1;           // 0-TOUCH_ACTION_UP, 1-TOUCH_ACTION_DOWN, 2-TOUCH_ACTION_MOVE
-@@ -2627,6 +2701,7 @@ static void PollMouseEvents(void)
+@@ -2653,6 +2727,7 @@ static void PollMouseEvents(void)
          }
  #endif
      }
 +    } // Ende PATCH-Schleife ueber pollFds[] (Touch-fd + alle Maus-fds)
  }
  
- // Search matching DRM mode in connector's mode list
+ #if !defined(GRAPHICS_API_OPENGL_SOFTWARE)

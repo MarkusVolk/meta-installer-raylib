@@ -27,10 +27,10 @@ change applied on top of the existing multi-keyboard-fd patch.
 Upstream-Status: Pending
 
 diff --git a/src/platforms/rcore_drm.c b/src/platforms/rcore_drm.c
-index 2380194e..8a0ac678 100644
+index ae5049f4..9c898545 100644
 --- a/src/platforms/rcore_drm.c
 +++ b/src/platforms/rcore_drm.c
-@@ -193,6 +193,46 @@ static const int evkeyToUnicodeLUT[] = {
+@@ -200,6 +200,46 @@ static const int evkeyToUnicodeLUT[] = {
      // LUT currently incomplete, only mapped the most essential keys
  };
  
@@ -77,11 +77,11 @@ index 2380194e..8a0ac678 100644
  // This is the map used to map any keycode returned from linux to a raylib code from 'raylib.h'
  // NOTE: Use short here to save a little memory
  static const short linuxToRaylibMap[KEYMAP_SIZE] = {
-@@ -2239,8 +2279,13 @@ static void PollKeyboardEvents(void)
+@@ -2265,8 +2305,13 @@ static void PollKeyboardEvents(void)
  
                      if (CORE.Input.Keyboard.charPressedQueueCount < MAX_CHAR_PRESSED_QUEUE)
                      {
--                        // TODO/FIXME: This is not actually converting to unicode properly because it's not taking things like shift into account
+-                        // TODO: WARNING: This is not actually converting to unicode properly because it's not taking things like shift into account
 -                        CORE.Input.Keyboard.charPressedQueue[CORE.Input.Keyboard.charPressedQueueCount] = evkeyToUnicodeLUT[event.code];
 +                        // PATCH: shift now applied via ApplyShiftToUnicodeChar() above -
 +                        // checks raylib's own, already-updated-by-this-function keyboard
