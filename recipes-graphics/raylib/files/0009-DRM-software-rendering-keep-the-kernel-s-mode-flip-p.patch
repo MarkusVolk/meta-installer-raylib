@@ -19,13 +19,17 @@ Every frame also created a new dumb buffer, which the kernel clears,
 and did a full mode set with it. Create two dumb buffers once, keep them
 mapped and show each frame with a page flip.
 
+A row of a dumb buffer can be longer than the visible part, amdgpu pads
+3440x1440 to 3456 pixels. The renderer writes rows without padding, which
+showed a skewed picture there. Copy the frame row by row in that case.
+
 Upstream-Status: Pending
 ---
- src/platforms/rcore_drm.c | 482 ++++++++++++++++++++++++--------------
- 1 file changed, 300 insertions(+), 182 deletions(-)
+ src/platforms/rcore_drm.c | 512 ++++++++++++++++++++++++++---------------
+ 1 file changed, 325 insertions(+), 187 deletions(-)
 
 diff --git a/src/platforms/rcore_drm.c b/src/platforms/rcore_drm.c
-index eccea5a4..7e90e43f 100644
+index eccea5a..d40b4f4 100644
 --- a/src/platforms/rcore_drm.c
 +++ b/src/platforms/rcore_drm.c
 @@ -72,6 +72,9 @@
@@ -38,7 +42,7 @@ index eccea5a4..7e90e43f 100644
  #endif
  
  // NOTE: DRM cache enables triple buffered DRM caching
-@@ -107,6 +110,15 @@
+@@ -107,6 +110,16 @@
  //----------------------------------------------------------------------------------
  // Types and Structures Definition
  //----------------------------------------------------------------------------------
@@ -46,6 +50,7 @@ index eccea5a4..7e90e43f 100644
 +typedef struct {
 +    uint32_t handle;                    // Dumb buffer handle
 +    uint32_t fb;                        // DRM framebuffer on top of the dumb buffer
++    uint32_t pitch;                     // Bytes per row, can be more than width*4
 +    uint64_t size;                      // Size of the mapping
 +    void *map;                          // Dumb buffer mapped into userspace
 +} DumbBuffer;
@@ -54,19 +59,20 @@ index eccea5a4..7e90e43f 100644
  typedef struct {
      // Display data
      int fd;                             // File descriptor for /dev/dri/...
-@@ -127,7 +139,10 @@ typedef struct {
+@@ -127,7 +140,11 @@ typedef struct {
      EGLContext context;                 // Graphic context, mode in which drawing can be done
      EGLConfig config;                   // Graphic config
  #else
 -    uint32_t prevDumbHandle;            // Handle to the previous dumb buffer (during frame swapping)
 +    DumbBuffer dumb[DRM_SW_BUFFERS];    // Dumb buffers, created once on the first swap
++    void *dumbRows;                     // Frame without row padding, only used if the dumb buffers have padding
 +    int dumbBack;                       // Index of the dumb buffer to draw the next frame into
 +    bool dumbReady;                     // Dumb buffers are created and the CRTC is set
 +    bool dumbFlipPending;               // A page flip is queued and not completed yet
  #endif
  
      // Keyboard data
-@@ -348,12 +363,10 @@ static void PollKeyboardEvents(void);           // Process evdev keyboard events
+@@ -348,12 +365,10 @@ static void PollKeyboardEvents(void);           // Process evdev keyboard events
  static void PollGamepadEvents(void);            // Process evdev gamepad events
  static void PollMouseEvents(void);              // Process evdev mouse events
  
@@ -80,7 +86,7 @@ index eccea5a4..7e90e43f 100644
  
  static void SetupFramebuffer(int width, int height); // Setup main framebuffer (required by InitPlatform())
  
-@@ -889,6 +902,161 @@ void SwapScreenBuffer()
+@@ -889,6 +904,184 @@ void SwapScreenBuffer()
  
  #else // !SUPPORT_DRM_CACHE
  
@@ -100,10 +106,19 @@ index eccea5a4..7e90e43f 100644
 +    }
 +
 +    buffer->handle = creq.handle;
++    buffer->pitch = creq.pitch;
 +    buffer->size = creq.size;
 +
-+    // NOTE: The blit writes rows without padding
-+    if (creq.pitch != width*4) TRACELOG(LOG_WARNING, "DISPLAY: Dumb buffer pitch %u differs from the row size %u", creq.pitch, width*4);
++    // The software renderer writes rows without padding
++    if ((creq.pitch != width*4) && !platform.dumbRows)
++    {
++        platform.dumbRows = RL_MALLOC((size_t)width*height*4);
++        if (!platform.dumbRows)
++        {
++            TRACELOG(LOG_ERROR, "DISPLAY: Failed to allocate the frame copy");
++            return -1;
++        }
++    }
 +
 +    // Color depth 24 bits, alpha is not used
 +    if (drmModeAddFB(platform.fd, width, height, 24, 32, creq.pitch, creq.handle, &buffer->fb) != 0)
@@ -151,8 +166,22 @@ index eccea5a4..7e90e43f 100644
 +        memset(buffer, 0, sizeof(*buffer));
 +    }
 +
++    RL_FREE(platform.dumbRows);
++    platform.dumbRows = NULL;
 +    platform.dumbReady = false;
 +    platform.dumbFlipPending = false;
++}
++
++// Copy the rendered frame into a dumb buffer
++static void CopyFrameToDumbBuffer(DumbBuffer *buffer, uint32_t width, uint32_t height)
++{
++    // NOTE: RLSW will make a simple copy if the dimensions match
++    void *pixels = (buffer->pitch == width*4)? buffer->map : platform.dumbRows;
++    swBlitPixels(0, 0, width, height, 0, 0, width, height, SW_RGBA, SW_UNSIGNED_BYTE, pixels);
++
++    if (pixels == buffer->map) return;
++
++    for (uint32_t y = 0; y < height; y++) memcpy((char *)buffer->map + (size_t)y*buffer->pitch, (char *)pixels + (size_t)y*width*4, (size_t)width*4);
 +}
 +
 +static void SoftwarePageFlipHandler(int fd, unsigned int frame, unsigned int sec, unsigned int usec, void *data)
@@ -242,7 +271,7 @@ index eccea5a4..7e90e43f 100644
  // Swap back buffer with front buffer (screen drawing)
  void SwapScreenBuffer(void)
  {
-@@ -921,170 +1089,70 @@ void SwapScreenBuffer(void)
+@@ -921,170 +1114,69 @@ void SwapScreenBuffer(void)
      platform.prevBO = bo;
  #else
      // Software rendering buffer swap
@@ -273,7 +302,8 @@ index eccea5a4..7e90e43f 100644
 -
 -    int result = drmIoctl(platform.fd, DRM_IOCTL_MODE_CREATE_DUMB, &creq);
 -    if (result < 0)
--    {
++    if (!platform.dumbReady)
+     {
 -        TRACELOG(LOG_ERROR, "DISPLAY: Failed to create dumb buffer: %s", strerror(errno));
 -        return;
 -    }
@@ -307,8 +337,7 @@ index eccea5a4..7e90e43f 100644
 -    // Map the buffer into userspace
 -    void *dumbBuffer = mmap(0, creq.size, PROT_READ | PROT_WRITE, MAP_SHARED, platform.fd, mreq.offset);
 -    if (dumbBuffer == MAP_FAILED)
-+    if (!platform.dumbReady)
-     {
+-    {
 -        TRACELOG(LOG_ERROR, "DISPLAY: Failed to mmap dumb buffer: %s", strerror(errno));
 -        drmModeRmFB(platform.fd, fb);
 -        struct drm_mode_destroy_dumb dreq = { 0 };
@@ -349,13 +378,13 @@ index eccea5a4..7e90e43f 100644
 -        if (platform.connector->encoder_id) encoder = drmModeGetEncoder(platform.fd, platform.connector->encoder_id);
 -
 -        if (encoder && encoder->crtc_id)
--        {
++        for (int i = 0; i < DRM_SW_BUFFERS; i++)
+         {
 -            crtcId = encoder->crtc_id;
 -            platform.crtc = drmModeGetCrtc(platform.fd, crtcId);
 -        }
 -        else
-+        for (int i = 0; i < DRM_SW_BUFFERS; i++)
-         {
+-        {
 -            // Find a free CRTC
 -            for (int i = 0; i < res->count_crtcs; i++)
 +            if (CreateDumbBuffer(&platform.dumb[i], width, height) != 0)
@@ -377,7 +406,7 @@ index eccea5a4..7e90e43f 100644
  
 -        if (encoder) drmModeFreeEncoder(encoder);
 -        drmModeFreeResources(res);
-+        swBlitPixels(0, 0, width, height, 0, 0, width, height, SW_RGBA, SW_UNSIGNED_BYTE, platform.dumb[0].map);
++        CopyFrameToDumbBuffer(&platform.dumb[0], width, height);
  
 -        if (!crtcId)
 +        if (drmModeSetCrtc(platform.fd, crtcId, platform.dumb[0].fb, 0, 0, &platform.connector->connector_id, 1, mode) != 0)
@@ -423,12 +452,11 @@ index eccea5a4..7e90e43f 100644
  
 -    platform.prevFB = fb;
 +    DumbBuffer *back = &platform.dumb[platform.dumbBack];
++
++    CopyFrameToDumbBuffer(back, width, height);
  
 -    // Clean up previous dumb buffer
 -    if (platform.prevDumbHandle)
-+    // NOTE: RLSW will make a simple copy if the dimensions match
-+    swBlitPixels(0, 0, width, height, 0, 0, width, height, SW_RGBA, SW_UNSIGNED_BYTE, back->map);
-+
 +    if (drmModePageFlip(platform.fd, platform.crtc->crtc_id, back->fb, DRM_MODE_PAGE_FLIP_EVENT, NULL) == 0) platform.dumbFlipPending = true;
 +    else if (drmModeSetCrtc(platform.fd, platform.crtc->crtc_id, back->fb, 0, 0, &platform.connector->connector_id, 1, mode) != 0)
      {
@@ -444,19 +472,20 @@ index eccea5a4..7e90e43f 100644
  #endif
  }
  #endif // SUPPORT_DRM_CACHE
-@@ -1249,7 +1317,10 @@ int InitPlatform(void)
+@@ -1249,7 +1341,11 @@ int InitPlatform(void)
      platform.gbmSurface = NULL;
      platform.prevBO = NULL;
  #else
 -    platform.prevDumbHandle = 0;
 +    memset(platform.dumb, 0, sizeof(platform.dumb));
++    platform.dumbRows = NULL;
 +    platform.dumbBack = 0;
 +    platform.dumbReady = false;
 +    platform.dumbFlipPending = false;
  #endif
  
      // Initialize graphic device: display/window and graphic context
-@@ -1382,41 +1453,7 @@ int InitPlatform(void)
+@@ -1382,41 +1478,7 @@ int InitPlatform(void)
          return -1;
      }
  
@@ -499,7 +528,7 @@ index eccea5a4..7e90e43f 100644
  
      // If nothing found, there is no suitable mode
      if (platform.modeIndex < 0)
-@@ -1440,28 +1477,36 @@ int InitPlatform(void)
+@@ -1440,28 +1502,36 @@ int InitPlatform(void)
      drmModeFreeEncoder(enc);
      enc = NULL;
  #else
@@ -550,7 +579,7 @@ index eccea5a4..7e90e43f 100644
  #endif
  
      // Use the width and height of the surface for render
-@@ -1796,6 +1841,10 @@ void ClosePlatform(void)
+@@ -1796,6 +1866,10 @@ void ClosePlatform(void)
          platform.crtc = NULL;
      }
  
@@ -561,7 +590,7 @@ index eccea5a4..7e90e43f 100644
      if (platform.fd != -1)
      {
          close(platform.fd);
-@@ -2883,7 +2932,6 @@ static void PollMouseEvents(void)
+@@ -2883,7 +2957,6 @@ static void PollMouseEvents(void)
      } // Ende PATCH-Schleife ueber pollFds[] (Touch-fd + alle Maus-fds)
  }
  
@@ -569,7 +598,7 @@ index eccea5a4..7e90e43f 100644
  // Search matching DRM mode in connector's mode list
  static int FindMatchingConnectorMode(const drmModeConnector *connector, const drmModeModeInfo *mode)
  {
-@@ -2906,6 +2954,72 @@ static int FindMatchingConnectorMode(const drmModeConnector *connector, const dr
+@@ -2906,6 +2979,72 @@ static int FindMatchingConnectorMode(const drmModeConnector *connector, const dr
      #undef BINCMP
  }
  
@@ -642,7 +671,7 @@ index eccea5a4..7e90e43f 100644
  // Search exactly matching DRM connector mode in connector's list
  static int FindExactConnectorMode(const drmModeConnector *connector, uint width, uint height, uint fps, bool allowInterlaced)
  {
-@@ -2972,7 +3086,6 @@ static int FindNearestConnectorMode(const drmModeConnector *connector, uint widt
+@@ -2972,7 +3111,6 @@ static int FindNearestConnectorMode(const drmModeConnector *connector, uint widt
  
      return nearestIndex;
  }
