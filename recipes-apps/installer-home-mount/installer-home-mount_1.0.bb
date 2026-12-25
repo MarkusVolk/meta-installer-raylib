@@ -14,28 +14,28 @@ root is a tmpfs, with no real block device backing it at all)."
 LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda2f7b4f302"
 
-SRC_URI = "file://initramfs-home-mount \
-           file://initramfs-home-mount.service \
+SRC_URI = "file://installer-home-mount \
+           file://installer-home-mount.service \
 "
 
 S = "${UNPACKDIR}"
 
 inherit systemd
 
-SYSTEMD_SERVICE:${PN} = "initramfs-home-mount.service"
+SYSTEMD_SERVICE:${PN} = "installer-home-mount.service"
 SYSTEMD_AUTO_ENABLE:${PN} = "enable"
 
 RDEPENDS:${PN} = "util-linux-blkid util-linux-lsblk util-linux-mount coreutils"
 
 do_install() {
     install -d ${D}${bindir}
-    install -m 0755 ${UNPACKDIR}/initramfs-home-mount ${D}${bindir}/initramfs-home-mount
+    install -m 0755 ${UNPACKDIR}/installer-home-mount ${D}${bindir}/installer-home-mount
 
     install -d ${D}${systemd_system_unitdir}
-    install -m 0644 ${UNPACKDIR}/initramfs-home-mount.service ${D}${systemd_system_unitdir}/
+    install -m 0644 ${UNPACKDIR}/installer-home-mount.service ${D}${systemd_system_unitdir}/
 }
 
 FILES:${PN} = " \
-    ${bindir}/initramfs-home-mount \
-    ${systemd_system_unitdir}/initramfs-home-mount.service \
+    ${bindir}/installer-home-mount \
+    ${systemd_system_unitdir}/installer-home-mount.service \
 "

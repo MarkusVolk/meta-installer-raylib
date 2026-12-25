@@ -19,7 +19,7 @@ boot_mountpoint = "/mnt/boot"
 
 # If storage-partition-helper already mounted its partition at
 # /mnt/storage, the file browser starts there automatically - or in
-# /mnt when initramfs-home-mount found a "home" partition on a second
+# /mnt when installer-home-mount found a "home" partition on a second
 # disk too and mounted it at /mnt/storage2 as well. Uncomment to force
 # a specific directory instead.
 #filebrowser_start_dir = "/"

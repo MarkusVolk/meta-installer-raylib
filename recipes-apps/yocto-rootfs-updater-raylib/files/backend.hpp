@@ -248,15 +248,15 @@ inline bool is_mountpoint(const std::string& path) {
 // access(path, W_OK) alone only checks permission BITS - a directory
 // can have full 0777 permissions and still be entirely unwritable if
 // the whole FILESYSTEM underneath it is mounted read-only (exactly
-// initramfs-home-mount's own case: /mnt/storage deliberately mounted
+// installer-home-mount's own case: /mnt/storage deliberately mounted
 // "-o ro" there, on request, this project's own rescue-context "never
 // write back to source media" stance - see that recipe's own files/
-// initramfs-home-mount comments). statvfs()'s own f_flag/ST_RDONLY
+// installer-home-mount comments). statvfs()'s own f_flag/ST_RDONLY
 // bit is the correct, standard way to check this at the filesystem
 // level directly, independent of permission bits entirely. Found via
 // a real user report: an HTTP(S) rootfs download failed with curl
 // exit code 23 ("failed writing received data") once /mnt/storage
-// started actually being mounted (readonly) via initramfs-home-mount
+// started actually being mounted (readonly) via installer-home-mount
 // - main.cpp's own download_staging_dir() had been preferring /mnt/
 // storage over /tmp whenever it was mounted AT ALL, written back when
 // that mount was only ever writable (via storage-partition-helper on

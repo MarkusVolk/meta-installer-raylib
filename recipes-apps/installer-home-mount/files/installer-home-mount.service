@@ -18,7 +18,7 @@ ConditionPathExists=/sys/firmware/efi/efivars
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/initramfs-home-mount
+ExecStart=/usr/bin/installer-home-mount
 
 [Install]
 WantedBy=multi-user.target

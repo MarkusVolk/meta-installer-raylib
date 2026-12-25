@@ -1457,7 +1457,7 @@ static std::vector<std::string> discover_local_file_candidate_dirs() {
             if (name == "usb") continue;
             if (name.rfind("usb", 0) == 0) dirs.push_back("/mnt/" + name);
             // /mnt/storage itself, plus the numbered /mnt/storage2,
-            // /mnt/storage3 ... that initramfs-home-mount adds for a
+            // /mnt/storage3 ... that installer-home-mount adds for a
             // "home"-labeled partition on any FURTHER disk - on a
             // machine carrying two complete build systems on separate
             // disks, the image to install is just as likely to be the
@@ -1515,7 +1515,7 @@ static void autoselect_local_files() {
 // mounted, same reasoning as the filebrowser_start_dir auto-detection.
 static std::string download_staging_dir() {
     // is_mountpoint() alone isn't enough anymore - /mnt/storage can
-    // now genuinely be mounted read-only (initramfs-home-mount, on
+    // now genuinely be mounted read-only (installer-home-mount, on
     // the initramfs image specifically) - see is_writable_mountpoint()
     // itself for the full story (a real user report: HTTP(S) rootfs
     // downloads failing with curl exit code 23 once that started
@@ -3436,7 +3436,7 @@ static bool get_preferred_display_mode(int* outW, int* outH) {
 // exchanged; undo it here rather than in the image the display uses.
 // Screenshots go to a USB stick first: download_staging_dir() picks
 // /mnt/storage, which on the initramfs image is mounted read-only by
-// initramfs-home-mount, and /tmp is RAM - a capture left there is
+// installer-home-mount, and /tmp is RAM - a capture left there is
 // gone with the next reboot and can't be carried to another machine.
 // The bare "/mnt/usb" symlink is tried before the real usb-<dev>
 // mounts it points at, so a single-partition stick (the usual case)
@@ -3623,7 +3623,7 @@ int main(void) {
     // of "/" - no config.toml edit needed for the common case. An
     // explicit filebrowser_start_dir in config.toml still wins.
     std::string browser_dir_fallback = backend::is_mountpoint("/mnt/storage") ? "/mnt/storage" : "/";
-    // With a second storage mount present - initramfs-home-mount
+    // With a second storage mount present - installer-home-mount
     // found a "home"-labeled partition on another disk as well and
     // put it at /mnt/storage2 - start one level up instead, where
     // /mnt lists both of them (and the usb-<dev> mounts) side by

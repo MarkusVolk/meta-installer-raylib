@@ -99,7 +99,7 @@ IMAGE_INSTALL = " \
     gzip \
     curl \
     yocto-rootfs-updater-raylib \
-    initramfs-home-mount \
+    installer-home-mount \
     usb-automount \
     linux-firmware-amdgpu-license \
     linux-firmware-amdgpu-rembrandt \
