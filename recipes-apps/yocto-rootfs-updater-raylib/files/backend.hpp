@@ -1101,6 +1101,7 @@ inline void write_disk_image(const std::string& source, bool is_url, const std::
         if (stat(source.c_str(), &st) != 0) throw OperationError("File not found: " + source);
         total = st.st_size;
     }
+    const long long expected = total;
     long long disk = block_device_size(device);
     if (total > disk)
         throw OperationError("Image does not fit: " + human_size((double)total) + " image, " +
@@ -1178,15 +1179,7 @@ inline void write_disk_image(const std::string& source, bool is_url, const std::
     bool done = false;
     long long written = 0;
     std::string partial_line;
-    while (!done) {
-        if (cancel_flag && cancel_flag->load()) {
-            kill(ddPid, SIGTERM);
-            if (curlPid > 0) kill(curlPid, SIGTERM);
-        }
-        // Drain whatever dd has written to stderr since last check.
-        // dd rewrites the SAME line in place using '\r' (not '\n')
-        // for its periodic status=progress updates, with a final '\n'
-        // only at the very end - split on either.
+    auto drain_progress = [&]() {
         char buf[4096];
         ssize_t n;
         while ((n = read(errPipe[0], buf, sizeof(buf))) > 0) {
@@ -1198,6 +1191,17 @@ inline void write_disk_image(const std::string& source, bool is_url, const std::
                 partial_line.erase(0, sep + 1);
             }
         }
+    };
+    while (!done) {
+        if (cancel_flag && cancel_flag->load()) {
+            kill(ddPid, SIGTERM);
+            if (curlPid > 0) kill(curlPid, SIGTERM);
+        }
+        // Drain whatever dd has written to stderr since last check.
+        // dd rewrites the SAME line in place using '\r' (not '\n')
+        // for its periodic status=progress updates, with a final '\n'
+        // only at the very end - split on either.
+        drain_progress();
         if (progress) {
             progress(written, total, "Writing image: " + human_size((double)written) + " / " +
                                           human_size((double)total));
@@ -1206,12 +1210,23 @@ inline void write_disk_image(const std::string& source, bool is_url, const std::
         pid_t r = waitpid(ddPid, &status, WNOHANG);
         if (r == ddPid) {
             done = true;
-            if (curlPid > 0) { int s2 = 0; waitpid(curlPid, &s2, 0); }
+            int curlStatus = 0;
+            if (curlPid > 0) waitpid(curlPid, &curlStatus, 0);
+            drain_progress();
             close(errPipe[0]);
             if (cancel_flag && cancel_flag->load()) throw OperationError("Installation cancelled.");
             if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
                 throw OperationError("dd failed (exit code " +
                                       std::to_string(WIFEXITED(status) ? WEXITSTATUS(status) : -1) + ")");
+            }
+            if (curlPid > 0 && (!WIFEXITED(curlStatus) || WEXITSTATUS(curlStatus) != 0)) {
+                throw OperationError("Download failed (curl exit code " +
+                                      std::to_string(WIFEXITED(curlStatus) ? WEXITSTATUS(curlStatus) : -1) +
+                                      "), the image on " + device + " is incomplete.");
+            }
+            if (expected > 0 && written != expected) {
+                throw OperationError("Only " + std::to_string(written) + " of " + std::to_string(expected) +
+                                      " bytes written, the image on " + device + " is incomplete.");
             }
         } else {
             // 50ms, not the original 300ms: a small/fast write (small
